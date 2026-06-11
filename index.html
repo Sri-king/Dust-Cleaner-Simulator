@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>AI Industrial Robot Command Center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+    --bg1:#141e30;
+    --bg2:#243b55;
+    --card-bg:rgba(255,255,255,0.08);
+    --text:white;
+}
+
+.light{
+    --bg1:#e3f2fd;
+    --bg2:#bbdefb;
+    --card-bg:rgba(255,255,255,0.7);
+    --text:#111;
+}
+
+body{
+    margin:0;
+    font-family:'Segoe UI',sans-serif;
+    background:linear-gradient(135deg,var(--bg1),var(--bg2));
+    color:var(--text);
+    transition:0.4s;
+}
+
+.header{
+    padding:20px;
+    text-align:center;
+    font-size:22px;
+    background:rgba(0,0,0,0.2);
+    position:relative;
+}
+
+.top-buttons{
+    position:absolute;
+    right:20px;
+    top:15px;
+}
+
+button{
+    padding:8px 14px;
+    border:none;
+    border-radius:6px;
+    cursor:pointer;
+    margin-left:6px;
+    transition:0.3s;
+}
+
+button:hover{
+    transform:scale(1.05);
+}
+
+.logout{ background:red;color:white; }
+.mode{ background:#00c6ff;color:white; }
+.start-btn{ background:limegreen;color:white; }
+.emergency-btn{ background:red;color:white; }
+
+.grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+    gap:20px;
+    padding:25px;
+
+}
+
+.card{
+    background:var(--card-bg);
+    padding:20px;
+    border-radius:16px;
+    text-align:center;
+    box-shadow:0 8px 20px rgba(0,0,0,0.2);
+    transition:0.3s;
+}
+
+.card:hover{
+    transform:translateY(-5px);
+}
+
+.value{
+    font-size:24px;
+    margin-top:10px;
+    font-weight:bold;
+    transition:0.3s;
+}
+
+.status-cleaning{
+    color:#00ff88;
+    text-shadow:0 0 10px #00ff88;
+    animation:pulse 1.5s infinite;
+}
+
+.status-scanning{
+    color:#00c6ff;
+}
+
+.status-emergency{
+    color:red;
+    animation:flash 0.8s infinite;
+}
+
+.status-shutdown{
+    color:gray;
+}
+
+@keyframes pulse{
+    0%{opacity:1;}
+    50%{opacity:0.5;}
+    100%{opacity:1;}
+}
+
+@keyframes flash{
+    0%{opacity:1;}
+    50%{opacity:0.3;}
+    100%{opacity:1;}
+}
+
+.battery-bar{
+    height:14px;
+    background:#333;
+    border-radius:8px;
+    overflow:hidden;
+    margin-top:10px;
+}
+
+.battery-fill{
+    height:100%;
+    width:100%;
+    background:limegreen;
+    transition:0.5s;
+}
+
+.charts{
+    padding:20px;
+}
+
+canvas{
+    background:var(--card-bg);
+    border-radius:15px;
+    padding:15px;
+    margin-bottom:20px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="header">
+🤖 AI Industrial Robot Command Center
+<div class="top-buttons">
+    <button class="mode" onclick="toggleMode()">Light/Dark</button>
+    <button class="logout" onclick="logout()">Logout</button>
+</div>
+</div>
+
+<div style="text-align:center;margin-top:15px;">
+    <button class="start-btn" onclick="startCleaning()">START</button>
+    <button class="emergency-btn" onclick="emergencyStop()">EMERGENCY STOP</button>
+</div>
+
+<div class="grid">
+
+<div class="card">
+    <h3>Dust</h3>
+    <div class="value" id="dust">0</div>
+</div>
+
+<div class="card">
+    <h3>Battery</h3>
+    <div class="value" id="batteryText">100%</div>
+    <div class="battery-bar">
+        <div class="battery-fill" id="batteryBar"></div>
+    </div>
+</div>
+
+<div class="card">
+    <h3>Status</h3>
+    <div class="value" id="status">SCANNING</div>
+</div>
+
+<div class="card">
+    <h3>Cleaner</h3>
+    <div class="value" id="cleaner">OFF</div>
+</div>
+
+<div class="card">
+    <h3>Power Supply</h3>
+    <label class="switch">
+        <input type="checkbox" id="powerToggle" onchange="togglePower()">
+        <span class="slider"></span>
+    </label>
+    <div id="powerState">OFF</div>
+</div>
+</div>
+
+</div>
+
+<div class="charts">
+    <canvas id="dustChart"></canvas>
+    <canvas id="batteryChart"></canvas>
+</div>
+
+<div class="card">
+<h3>🧠 AI Monitoring</h3>
+<div class="value" id="aiHealth">--</div>
+<div id="aiStatus"></div>
+<div id="aiInsights" style="font-size:13px;margin-top:10px;"></div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+
+const token = localStorage.getItem("token");
+if(!token){
+    window.location.href="login.html";
+    return;
+}
+
+// ---------------- AI Monitoring ----------------
+async function fetchAI(){
+    try{
+        const res = await fetch("/ai-monitor", {
+            headers: { Authorization: "Bearer " + token }
+        });
+        if(!res.ok) return; // fail silently if server unreachable
+        const data = await res.json();
+
+        document.getElementById("aiHealth").innerText = data.healthScore + "%";
+        document.getElementById("aiStatus").innerText = "Status: " + data.status;
+
+        const insightsEl = document.getElementById("aiInsights");
+        insightsEl.innerHTML = "";
+        data.insights.forEach(insight => {
+            insightsEl.innerHTML += "• " + insight + "<br>";
+        });
+    }catch(err){
+        console.log("AI monitor fetch error:", err);
+    }
+}
+
+// Start a separate interval for AI monitoring
+setInterval(fetchAI, 4000); // runs every 4s independently
+
+
+let batteryLevel = 100;
+let powerSupply = false;
+let robotState = "SCANNING";
+let batteryWarningShown = false;
+
+let labels=[];
+let dustHistory=[];
+let batteryHistory=[];
+let wifiHistory=[];
+
+
+
+const logContainer = document.createElement("div");
+logContainer.style.padding="20px";
+logContainer.innerHTML="<h3 style='text-align:center'>📋 Activity Logs</h3><div id='logs' style='max-height:150px;overflow-y:auto;background:rgba(0,0,0,0.2);padding:10px;border-radius:10px;'></div>";
+document.body.appendChild(logContainer);
+
+function addLog(message){
+    const logs=document.getElementById("logs");
+    const time=new Date().toLocaleTimeString();
+    logs.innerHTML = `<div>🕒 ${time} - ${message}</div>` + logs.innerHTML;
+}
+
+
+
+const dustChart = new Chart(document.getElementById("dustChart"),{
+    type:"line",
+    data:{labels:[],datasets:[{
+        label:"Dust Level",
+        data:[],
+        borderColor:"#00ffcc",
+        backgroundColor:"rgba(0,255,204,0.15)",
+        tension:0.4,
+        fill:true
+    }]},
+    options:{responsive:true,animation:false,scales:{y:{beginAtZero:true}}}
+});
+
+const batteryChart = new Chart(document.getElementById("batteryChart"),{
+    type:"line",
+    data:{labels:[],datasets:[{
+        label:"Battery %",
+        data:[],
+        borderColor:"yellow",
+        backgroundColor:"rgba(255,255,0,0.15)",
+        tension:0.4,
+        fill:true
+    }]},
+    options:{responsive:true,animation:false,scales:{y:{beginAtZero:true,max:100}}}
+});
+
+
+
+window.startCleaning=function(){
+    if(batteryLevel<=0){
+        alert("Battery empty. Cannot start.");
+        return;
+    }
+    robotState="CLEANING";
+    addLog("Robot manually started cleaning.");
+}
+
+window.emergencyStop=function(){
+    robotState="EMERGENCY STOP";
+    addLog("Emergency stop activated!");
+    alert("⚠ Robot has been stopped!");
+}
+
+window.togglePower=function(){
+    powerSupply=document.getElementById("powerToggle").checked;
+    powerState.innerText=powerSupply?"ON":"OFF";
+    addLog(powerSupply?"Power supply enabled.":"Power supply disabled.");
+}
+
+window.toggleMode=function(){
+    document.body.classList.toggle("light");
+}
+
+window.logout=function(){
+    localStorage.removeItem("token");
+    window.location.href="login.html";
+}
+
+
+
+function getWifiStrength(dbm){
+    if(dbm>-50) return "Excellent";
+    if(dbm>-60) return "Good";
+    if(dbm>-70) return "Fair";
+    return "Weak";
+}
+
+
+
+async function fetchData(){
+    try{
+        const res=await fetch("/data",{headers:{Authorization:"Bearer "+token}});
+        if(!res.ok) return;
+        const data=await res.json();
+
+        
+        if(robotState!=="EMERGENCY STOP" && robotState!=="SHUTDOWN"){
+            if(data.dust>2000){
+                if(robotState!=="CLEANING"){
+                    addLog("High dust detected. Auto switching to CLEANING.");
+                }
+                robotState="CLEANING";
+            }else{
+                robotState="SCANNING";
+            }
+        }
+
+        
+        if(powerSupply){
+            if(batteryLevel<100) batteryLevel+=2;
+        }else if(robotState==="CLEANING"){
+            batteryLevel-=1;
+        }
+
+        if(batteryLevel<=20 && !batteryWarningShown){
+            alert("⚠ Low Battery Warning!");
+            addLog("Low battery warning triggered.");
+            batteryWarningShown=true;
+        }
+
+        if(batteryLevel<=0){
+            batteryLevel=0;
+            robotState="SHUTDOWN";
+            addLog("Battery depleted. Robot shutdown.");
+        }
+
+        
+        const statusEl=document.getElementById("status");
+        const cleanerEl=document.getElementById("cleaner");
+
+        statusEl.className="value";
+
+        if(robotState==="CLEANING"){
+            statusEl.innerText="CLEANING";
+            statusEl.classList.add("status-cleaning");
+            cleanerEl.innerText="ON";
+        }
+        else if(robotState==="SCANNING"){
+            statusEl.innerText="SCANNING";
+            statusEl.classList.add("status-scanning");
+            cleanerEl.innerText="OFF";
+        }
+        else if(robotState==="EMERGENCY STOP"){
+            statusEl.innerText="EMERGENCY STOP";
+            statusEl.classList.add("status-emergency");
+            cleanerEl.innerText="OFF";
+        }
+        else{
+            statusEl.innerText="SHUTDOWN";
+            statusEl.classList.add("status-shutdown");
+            cleanerEl.innerText="OFF";
+        }
+
+        
+        let wifiStrength=getWifiStrength(data.wifi);
+        document.getElementById("dust").innerText=data.dust + " ppm";
+        document.getElementById("batteryText").innerText=batteryLevel+"%";
+
+        
+        if(!document.getElementById("wifiDisplay")){
+            const wifiCard=document.createElement("div");
+            wifiCard.className="card";
+            wifiCard.innerHTML=`<h3>WiFi</h3>
+            <div class="value" id="wifiDisplay"></div>`;
+            document.querySelector(".grid").appendChild(wifiCard);
+        }
+
+        document.getElementById("wifiDisplay").innerText=
+            data.wifi+" dBm ("+wifiStrength+")";
+
+        
+        const bar=document.getElementById("batteryBar");
+        bar.style.width=batteryLevel+"%";
+        bar.style.background=batteryLevel<20?"red":"limegreen";
+
+        
+        const time=new Date().toLocaleTimeString();
+        labels.push(time);
+        dustHistory.push(data.dust);
+        batteryHistory.push(batteryLevel);
+        wifiHistory.push(data.wifi);
+
+        if(labels.length>20){
+            labels.shift();
+            dustHistory.shift();
+            batteryHistory.shift();
+            wifiHistory.shift();
+        }
+
+        dustChart.data.labels=[...labels];
+        dustChart.data.datasets[0].data=[...dustHistory];
+        dustChart.update();
+
+        batteryChart.data.labels=[...labels];
+        batteryChart.data.datasets[0].data=[...batteryHistory];
+        batteryChart.update();
+
+    }catch(err){
+        console.log(err);
+    }
+}
+
+setInterval(fetchData,2000);
+
+});
+</script>
+
+</body>
+</html>

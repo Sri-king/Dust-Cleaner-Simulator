@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>AI Robot Command Auth</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { 
+            font-family:'Segoe UI',sans-serif; 
+            display:flex; justify-content:center; align-items:center; height:100vh;
+            background:linear-gradient(135deg,#141e30,#243b55);
+            color:white;
+        }
+        .box { background: rgba(255,255,255,0.1); padding: 30px; border-radius: 15px; text-align:center; width: 260px; }
+        input { display:block; width:200px; margin:10px auto; padding:8px; border-radius:6px; border:none; }
+        button { padding:8px 16px; border:none; border-radius:6px; cursor:pointer; background:#00c6ff; color:white; margin-top:5px; }
+        .link { font-size:12px; color:#fff; text-decoration:underline; cursor:pointer; margin-top:10px; display:block; }
+        .hidden { display:none; }
+    </style>
+</head>
+<body>
+
+<div class="box">
+    <h2 id="formTitle">Login</h2>
+
+    <div id="loginForm">
+        <input id="loginUsername" placeholder="Username" type="text">
+        <input id="loginPassword" placeholder="Password" type="password">
+        <button onclick="login()">Login</button>
+        <span class="link" onclick="showSignup()">Create account</span>
+    </div>
+
+    <div id="signupForm" class="hidden">
+        <input id="signupUsername" placeholder="Username" type="text">
+        <input id="signupPassword" placeholder="Password" type="password">
+        <input id="signupPhone" placeholder="Phone number" type="text">
+        <button onclick="signup()">Sign Up</button>
+        <span class="link" onclick="showLogin()">Already have account</span>
+    </div>
+
+    <div id="otpForm" class="hidden">
+        <p>Enter OTP sent to your phone:</p>
+        <input id="otpInput" placeholder="OTP" type="text">
+        <button onclick="verifyOtp()">Verify OTP</button>
+    </div>
+</div>
+
+<script>
+const loginForm = document.getElementById("loginForm");
+const signupForm = document.getElementById("signupForm");
+const otpForm = document.getElementById("otpForm");
+const formTitle = document.getElementById("formTitle");
+
+function showLogin(){
+    loginForm.classList.remove("hidden");
+    signupForm.classList.add("hidden");
+    otpForm.classList.add("hidden");
+    formTitle.innerText = "Login";
+}
+
+function showSignup(){
+    signupForm.classList.remove("hidden");
+    loginForm.classList.add("hidden");
+    otpForm.classList.add("hidden");
+    formTitle.innerText = "Sign Up";
+}
+
+function showOtp(){
+    otpForm.classList.remove("hidden");
+    signupForm.classList.add("hidden");
+    loginForm.classList.add("hidden");
+    formTitle.innerText = "Verify OTP";
+}
+
+async function login(){
+    const username = document.getElementById("loginUsername").value;
+    const password = document.getElementById("loginPassword").value;
+
+    if(!username || !password){ alert("Enter username and password"); return; }
+
+    try {
+        const res = await fetch("/login", {
+            method: "POST",
+            headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+
+        if(res.ok && data.token){
+            localStorage.setItem("token", data.token);
+            window.location.href = "index.html"; 
+        } else {
+            alert(data.message || "Login failed");
+        }
+    } catch(err){
+        console.error(err);
+        alert("Unable to reach server");
+    }
+}
+
+async function signup(){
+    const username = document.getElementById("signupUsername").value;
+    const password = document.getElementById("signupPassword").value;
+    const phone = document.getElementById("signupPhone").value;
+
+    if(!username || !password || !phone){ alert("All fields required"); return; }
+
+    try {
+        const res = await fetch("/signup", {
+            method: "POST",
+            headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ username, password, phone })
+        });
+        const data = await res.json();
+
+        if(res.ok){
+            alert("OTP generated. Check server console.");
+            showOtp();
+            window.currentSignupUsername = username; 
+        } else {
+            alert(data.message || "Signup failed");
+        }
+    } catch(err){
+        console.error(err);
+        alert("Unable to reach server");
+    }
+}
+
+async function verifyOtp(){
+    const otp = document.getElementById("otpInput").value;
+    if(!otp){ alert("Enter OTP"); return; }
+
+    try {
+        const res = await fetch("/verify-otp", {
+            method:"POST",
+            headers: {"Content-Type":"application/json"},
+            body: JSON.stringify({ username: window.currentSignupUsername, otp })
+        });
+        const data = await res.json();
+
+        if(res.ok){
+            alert("Verified! You can now login.");
+            showLogin();
+        } else {
+            alert(data.message || "OTP verification failed");
+        }
+
+    } catch(err){
+        console.error(err);
+        alert("Unable to reach server");
+    }
+}
+</script>
+
+</body>
+</html>
